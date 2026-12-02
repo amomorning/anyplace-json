@@ -168,6 +168,42 @@ def test_crossing_planarized():
     assert s["crossing_splits"] >= 1
 
 
+def test_bbox_ring_closes_boundary_faces():
+    """新版导出携带图框环:并入作外部边界后,边界街区可以闭合(旧文件开敞的痛点)。"""
+    # 两条竖路,端点落在图框上下边(距 ≤ 吸附容差,投影切分)
+    site = mk_site([[(2, 0), (2, 10)], [(20, 0), (20, 10)]])
+    site.bbox_ring = Polygon([(0, 0), (30, 0), (30, 10), (0, 10)])
+    site.buildings.append(
+        aio.Building(Polygon([(5, 4), (8, 4), (8, 6), (5, 6)]), 10.0,
+                     "height", None, None, {}, None, 6.0))
+    g = ag.build_site_graph(site)
+    check_invariants(g)
+    s = g.summarize()
+    # 竖路把图框切成三条竖带面;中部带的建筑可挂接
+    assert s["faces_bounded"] == 3
+    assert s["buildings_assigned"] == 1
+    assert any(c == "bbox_boundary" for c, _ in g.issues)
+    # 图框边对应的半边 road_index = -1(不是普通道路)
+    bbox_edges = [h for h in g.halfedges if h.road_index == -1]
+    assert bbox_edges, "图框边应出现在半边里"
+
+    # 无图框:同样的路网不闭合 → 无有界面,建筑挂不上
+    site2 = mk_site([[(2, 0), (2, 10)], [(20, 0), (20, 10)]])
+    g2 = ag.build_site_graph(site2)
+    assert g2.summarize()["faces_bounded"] == 0
+    assert g2.unassigned_buildings == []   # 无建筑时不误报
+
+
+def test_bbox_ring_ignored_when_empty():
+    site = mk_site([[(0, 0), (10, 0)], [(10, 0), (0, 10)], [(0, 10), (0, 0)]])
+    from shapely.geometry import Polygon as _P
+    site.bbox_ring = _P()          # 空环不并入,行为等同无环
+    g = ag.build_site_graph(site)
+    check_invariants(g)
+    assert g.summarize()["faces_bounded"] == 1
+    assert not any(c == "bbox_boundary" for c, _ in g.issues)
+
+
 # ── 真实文件回归(南京玄武区) ───────────────────────────────────────────────
 
 @pytest.fixture(scope="module")
@@ -217,6 +253,19 @@ def test_roundtrip_polygon_to_archijson(tmp_path):
     assert b.polygon.area == pytest.approx(poly.area)
     assert b.polygon.centroid.distance(poly.centroid) < 1e-6
     assert site.issue_codes().get("random_heights") is None
+
+
+def test_roundtrip_polygon_with_osm_and_height_source(tmp_path):
+    """回写可携带 osm/heightSource:显式来源免启发式。"""
+    poly = Polygon([(0, 0), (20, 0), (20, 10), (0, 10)])
+    el = aio.element_from_polygon(poly, 12.0, {"building": "yes", "height": "12"},
+                                  osm={"type": "way", "id": 42},
+                                  height_source="user")
+    site = aio.load_site(aio.dump_archijson([el]))
+    b = site.buildings[0]
+    assert (b.osm_type, b.osm_id) == ("way", 42)
+    assert b.height_source == "user"
+    assert site.issue_codes().get("height_edited") is None
 
 
 def test_roundtrip_linestring_to_archijson(tmp_path):

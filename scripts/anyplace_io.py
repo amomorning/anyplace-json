@@ -15,7 +15,8 @@ buildings / highways,生成三维场地模型后导出 `any-place-output.archijs
 - `_matrix_affine` ← THREE.Matrix4 列主序(用户在场景里移动/缩放过的对象)
 
 坐标系:米;原点 = 用户点击的中心点;+x 东、+y 北、z 向上。
-**文件里不存中心点经纬度** —— 用 `georeference()` 与 .geojson 导出配对恢复。
+新版导出在 properties.CENTER 携带中心点经纬度(直取);旧版没有,
+用 `georeference()` 与 .geojson 导出配对恢复。
 """
 
 from __future__ import annotations
@@ -232,7 +233,7 @@ class Building:
     """建筑(Prism,type=building)。世界坐标系,米。"""
     polygon: Polygon
     height_m: float
-    rule: str                       # 'height' | 'levels' | 'random'
+    rule: str                       # 'height' | 'levels' | 'random'(tags 推得的规则)
     levels: Optional[float]         # 仅 levels 规则:tags.building:levels(整数层)
     color: Optional[int]
     tags: dict
@@ -241,6 +242,9 @@ class Building:
     uuid: str = ""
     element_index: int = -1
     tag_height_m: Optional[float] = None   # tags.height 或 levels×3.3(导出时的值)
+    osm_type: Optional[str] = None         # properties.osm.type('way'/'relation');旧导出无
+    osm_id: Optional[int] = None           # properties.osm.id
+    height_source: Optional[str] = None    # 'user'/'osm'/'estimated';旧导出 None → 走启发式
 
     @property
     def floors(self) -> float:
@@ -257,7 +261,7 @@ class Building:
 
 @dataclass
 class Road:
-    """道路(Segments,type=road):**中心线**,数据里没有宽度。"""
+    """道路(Segments,type=road):**中心线**,数据里没有宽度(tags.width 透传)。"""
     line: LineString
     highway: str                    # OSM highway 类别(service/primary/footway/…)
     tags: dict
@@ -265,6 +269,8 @@ class Road:
     length_m: float
     uuid: str = ""
     element_index: int = -1
+    osm_type: Optional[str] = None         # properties.osm.type('way');旧导出无
+    osm_id: Optional[int] = None
 
 
 @dataclass
@@ -274,6 +280,8 @@ class Block:
     area_m2: float
     uuid: str = ""
     element_index: int = -1
+    osm_type: Optional[str] = None         # 地块是生成物,导出端不写 osm;字段留作统一
+    osm_id: Optional[int] = None
 
 
 @dataclass
@@ -287,6 +295,7 @@ class Site:
     issues: list[Issue] = field(default_factory=list)
     raw: dict = field(default_factory=dict)
     center: Optional[tuple[float, float]] = None   # (lat, lon);见 _parse_center
+    bbox_ring: Optional[Polygon] = None            # 图框环(properties.type='bbox'),外部边界
 
     @property
     def bounds(self):
@@ -386,10 +395,10 @@ def _height_rule3(tags: dict) -> tuple[str, Optional[float], Optional[float]]:
 
 
 def _parse_center(props: dict) -> Optional[tuple[float, float]]:
-    """前向兼容:导出新版本若在 properties 里写 CENTER,直接采用。
+    """properties.CENTER 直取中心点经纬度(新版导出写入;旧版无 → None)。
 
     接受 {"lat": .., "lon": ..} / {"latitude": .., "longitude": ..} /
-    [lat, lon]。当前版本的导出没有这个字段,返回 None。
+    [lat, lon]。
     """
     c = props.get("CENTER") or props.get("center")
     if isinstance(c, dict):
@@ -402,6 +411,31 @@ def _parse_center(props: dict) -> Optional[tuple[float, float]]:
     return None
 
 
+def _parse_osm(props: dict) -> tuple[Optional[str], Optional[int]]:
+    """properties.osm → (type, id)。新版导出写 {type:'way'|'relation', id};旧版无 → (None, None)。"""
+    o = props.get("osm")
+    if not isinstance(o, dict):
+        return (None, None)
+    osm_type = str(o["type"]) if o.get("type") else None
+    try:
+        osm_id = int(o["id"])
+    except (KeyError, TypeError, ValueError):
+        osm_id = None
+    return (osm_type, osm_id)
+
+
+def _parse_height_source(props: dict) -> Optional[str]:
+    """properties.heightSource → 'user'/'osm'/'estimated';旧导出无此字段 → None。
+
+    'user' = 用户在前端定过高;'osm' = tags 定高;'estimated' = 无标签按 OSM id
+    播种的确定性预估。有了显式标记,height_edited 启发式只在旧导出(无标记)上运行。
+    """
+    hs = props.get("heightSource") or props.get("height_source")
+    if isinstance(hs, str) and hs.strip():
+        return hs.strip().lower()
+    return None
+
+
 def _parse_element(el: dict, idx: int, site: Site) -> None:
     if isinstance(el, str):
         el = json.loads(el)
@@ -411,6 +445,17 @@ def _parse_element(el: dict, idx: int, site: Site) -> None:
     uuid_s = el.get("uuid") or ""
     pts = _element_points(el)
 
+    if ptype == "bbox":
+        # 图框环:场地外部边界(4 角,首尾可不重复)。graph 拿它闭合边界街区。
+        rings = split_concat_rings(pts)
+        poly = next((p for p in (_ring_polygon(r) for r in rings) if p is not None), None)
+        if poly is None:
+            site.issues.append(Issue("degenerate_ring", "warning",
+                                     f"bbox #{idx} 环顶点不足,忽略", idx))
+        else:
+            site.bbox_ring = poly
+        return
+
     if etype not in ("Prism", "Segments") or ptype not in ("building", "block", "road"):
         site.other_elements.append(el)
         site.issues.append(Issue("unknown_element_type", "warning",
@@ -419,6 +464,8 @@ def _parse_element(el: dict, idx: int, site: Site) -> None:
 
     rings = split_concat_rings(pts)
     polys = [p for p in (_ring_polygon(r) for r in rings) if p is not None]
+    osm_type, osm_id = _parse_osm(props)
+    height_source = _parse_height_source(props) if ptype == "building" else None
 
     if ptype in ("building", "block"):
         if not rings or len(rings[0]) < 4 or not polys:
@@ -451,15 +498,17 @@ def _parse_element(el: dict, idx: int, site: Site) -> None:
             height = float(el.get("height", 0.0))
             if not height:
                 height = (el.get("matrix") or [0] * 16)[10]
-            if rule != "random" and tag_h is not None and abs(height - tag_h) > 1.0:
+            if (rule != "random" and tag_h is not None and abs(height - tag_h) > 1.0
+                    and height_source is None):
+                # 启发式只给旧导出用:新导出带 heightSource,来源是显式的,不猜
                 site.issues.append(Issue("height_edited", "info",
                                          f"building #{idx} 高度被人工定义过:{tag_h} → {height}(以元素值为准)", idx))
             site.buildings.append(Building(
                 poly, height, rule, lv,
                 props.get("color"), tags, tags.get("name"),
-                poly.area, uuid_s, idx, tag_h))
+                poly.area, uuid_s, idx, tag_h, osm_type, osm_id, height_source))
         else:
-            site.blocks.append(Block(poly, poly.area, uuid_s, idx))
+            site.blocks.append(Block(poly, poly.area, uuid_s, idx, osm_type, osm_id))
         return
 
     # road:Segments,中心线
@@ -470,7 +519,7 @@ def _parse_element(el: dict, idx: int, site: Site) -> None:
         line = LineString(pts)
     tags = props.get("tags") or {}
     site.roads.append(Road(line, tags.get("highway", "?"), tags, tags.get("name"),
-                           line.length, uuid_s, idx))
+                           line.length, uuid_s, idx, osm_type, osm_id))
 
 
 def load_site(src: Union[str, Path, dict]) -> Site:
@@ -503,6 +552,10 @@ def load_site(src: Union[str, Path, dict]) -> Site:
         site.issues.append(Issue("no_georeference", "info",
                                  "archijson 未携带中心点经纬度;需要 WGS84 时用 georeference() "
                                  "与 .geojson 导出配对,或用 invert_convert_to_xy()"))
+    if site.bbox_ring is not None:
+        site.issues.append(Issue("bbox_ring", "info",
+                                 "文件含图框环(properties.type='bbox'),"
+                                 "build_site_graph 会并入作外部边界"))
 
     n_random = sum(1 for b in site.buildings if b.rule == "random")
     if n_random:
@@ -644,6 +697,9 @@ def summarize(site: Site) -> dict:
     roads = site.roads
     blocks = site.blocks
     rule_n = {r: sum(1 for b in blds if b.rule == r) for r in ("height", "levels", "random")}
+    hs_n = {k: sum(1 for b in blds if b.height_source == k)
+            for k in ("user", "osm", "estimated")}
+    hs_n["unmarked"] = sum(1 for b in blds if b.height_source is None)
     footprint = sum(b.footprint_area_m2 for b in blds)
     by_hw: dict[str, float] = {}
     for r in roads:
@@ -656,6 +712,9 @@ def summarize(site: Site) -> dict:
         "counts": {"buildings": len(blds), "roads": len(roads), "blocks": len(blocks),
                    "other": len(site.other_elements)},
         "height_rule": rule_n,
+        "height_source": hs_n,
+        "has_bbox_ring": site.bbox_ring is not None,
+        "has_center": site.center is not None,
         "heights_m": {"min": min(heights) if heights else None,
                       "max": max(heights) if heights else None},
         "footprint_area_m2": footprint,
@@ -679,12 +738,16 @@ _COLOR_BY_RULE = {"height": COLOR_HAS_HEIGHT, "levels": COLOR_LEVELS,
 def element_from_polygon(poly: Polygon, height_m: float,
                          tags: Optional[dict] = None,
                          ptype: str = "building",
-                         uuid_s: Optional[str] = None) -> dict:
+                         uuid_s: Optional[str] = None,
+                         osm: Optional[dict] = None,
+                         height_source: Optional[str] = None) -> dict:
     """shapely Polygon(世界系米)+ 高度 → Prism 元素(RAW 变体)。
 
     与读入端同一套约定:环首尾重复、coordinates 世界坐标、position = 坐标
     均值、matrix 列主序 e10 = 高度。生成的新体量 dump 回 archijson 后,
-    ANYPlace / ArchiWeb 场景可以直接打开。
+    ANYPlace / ArchiWeb 场景可以直接打开。osm 传 {type,id} 写入
+    properties.osm;height_source 传 'user'(生成体量默认已是设计定义)写入
+    properties.heightSource。
     """
     ring = list(poly.exterior.coords)
     if ring[0] != ring[-1]:
@@ -698,14 +761,19 @@ def element_from_polygon(poly: Polygon, height_m: float,
     tags = dict(tags or {})
     uuid_s = uuid_s or str(_uuid.uuid4()).upper()
     meta = {"protocol": "archijson", "version": 0.1, "type": "Geometry"}
+    props = {"showEdge": True, "height": float(height_m),
+             "color": _COLOR_BY_RULE[_height_rule(tags)[0]],
+             "tags": tags, "type": ptype}
+    if osm:
+        props["osm"] = dict(osm)
+    if height_source:
+        props["heightSource"] = height_source
     return {
         "metadata": dict(meta),
         "type": "Prism",
         "uuid": uuid_s,
         "matrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, float(height_m), 0, cx, cy, 0, 1],
-        "properties": {"showEdge": True, "height": float(height_m),
-                       "color": _COLOR_BY_RULE[_height_rule(tags)[0]],
-                       "tags": tags, "type": ptype},
+        "properties": props,
         "position": {"x": cx, "y": cy, "z": 0},
         "height": float(height_m),
         "segments": {

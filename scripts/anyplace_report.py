@@ -26,7 +26,7 @@ PIPELINE = [
     ("ring split", "JSTS Polygon.getCoordinates() 把外环与内环拼接导出 → 逐环扫描切分"
                    " → 外环 + interior"),
     ("height rule", "tags.height 有值用标签;building:levels 有值取整层数 × 3.3;"
-                    "皆无 → 按 [10,30) 预估(尚未在前端定高)"),
+                    "皆无 → 按 [10,30) 预估(尚未在前端定高;新版导出按 OSM id 播种,可复现)"),
     ("area", "shapely Polygon.area(米²),顶点带 ≤0.5 m 整米量化误差"),
     ("GFA", "floors × footprint;floors = levels(精确)或 round(height/3.3)(估计)"),
     ("road length", "LineString.length(中心线,数据无宽度)"),
@@ -53,6 +53,12 @@ def format_summary(site: "aio.Site") -> str:
     lines.append(f"高度规则: 标高 {hr['height']}  层数×3.3 {hr['levels']}"
                  f"  预估 {hr['random']}"
                  + ("   ← 预估楼 = 尚未在前端定高,涉及高度的结论按口径分开" if hr["random"] else ""))
+    hs = s["height_source"]
+    if hs["user"] or hs["osm"] or hs["estimated"]:
+        # 新版导出带 properties.heightSource,高度来源是显式的
+        lines.append(f"高度来源: 用户定高 {hs['user']}  OSM 标签 {hs['osm']}"
+                     f"  预估 {hs['estimated']}"
+                     + (f"(旧式无标记 {hs['unmarked']})" if hs["unmarked"] else ""))
     hm = s["heights_m"]
     if hm["max"] is not None:
         lines.append(f"高度: {hm['min']:.1f} – {hm['max']:.1f} m")

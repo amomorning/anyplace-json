@@ -26,9 +26,10 @@ def site():
 
 def test_format_summary(site):
     text = report.format_summary(site)
-    assert "建筑 6" in text
+    assert "建筑 7" in text
     assert "预估" in text
     assert "height_edited" in text
+    assert "高度来源" in text   # 新版导出带 heightSource,摘要显式列出来源分布
 
 
 def test_pipeline_documents_graph_steps():
@@ -43,7 +44,7 @@ def test_inspect_cli_summary(capsys):
     rc = cli.main([str(SAMPLE)])
     assert rc == 0
     out = capsys.readouterr().out
-    assert "建筑 6" in out
+    assert "建筑 7" in out
 
 
 def test_inspect_cli_interactive(tmp_path, monkeypatch, capsys):

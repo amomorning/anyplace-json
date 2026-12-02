@@ -10,8 +10,11 @@
 - RAW 变体(coordinates = 世界坐标,position = 质心)—— 2024 年部署版行为
 - CENTERED 变体(coordinates 以质心为原点)—— archiweb-core 0.3.20 行为
 - 三种高度规则(height 标签 / building:levels / 无标签随机)
-- height_edited(导出后手动改高)、moved(场景里平移过的对象)
-- 道路(RAW + CENTERED)、带洞地块(JSTS 环拼接)、退化建筑、未知元素类型
+- height_edited(导出后手动改高,**旧式无标记** → 启发式仍适用)、
+  moved(场景里平移过的对象)、heightSource='user'(显式标记,启发式不再报)
+- properties.osm(type/id)与 properties.heightSource(新版导出字段)
+- 道路(RAW + CENTERED)、带洞地块(JSTS 环拼接)、relation 建筑外环+庭院洞、
+  图框环(properties.type='bbox')、properties.CENTER、退化建筑、未知元素类型
 """
 
 from __future__ import annotations
@@ -167,52 +170,83 @@ def square(lon: float, lat: float, w_m: float, h_m: float) -> list[tuple[float, 
 def build_elements() -> list[dict]:
     els: list[dict] = []
 
-    # 建筑 ×5:三种高度规则 + 编辑过 + CENTERED 变体
+    # 图框环:4 角开放环(closed=true),新版导出的第一个元素
+    mlat = 1.0 / 111320.0
+    mlon = 1.0 / (111320.0 * math.cos(math.radians(CENTER[0])))
+    frame = [(CENTER[1] - 250 * mlon, CENTER[0] - 250 * mlat),
+             (CENTER[1] + 250 * mlon, CENTER[0] - 250 * mlat),
+             (CENTER[1] + 250 * mlon, CENTER[0] + 250 * mlat),
+             (CENTER[1] - 250 * mlon, CENTER[0] + 250 * mlat)]
+    els.append(seg_raw(ring_raw(CENTER, frame), True,
+                       "F0000001-0000-0000-0000-000000000000",
+                       {"showEdge": False, "type": "bbox"}))
+
+    # 建筑 ×6:三种高度规则 + 编辑过(旧式无标记)+ 显式 user 定高 + relation 多环
     els.append(prism_raw(ring_raw(CENTER, square(118.7860, 32.0591, 44, 13)),
                          24.0, "A0000001-0000-0000-0000-000000000001",
                          {"showEdge": True, "height": 24.0, "color": 16777215,
                           "tags": {"name": "样例大厦", "building": "office", "height": "24"},
-                          "type": "building"}))
+                          "type": "building",
+                          "osm": {"type": "way", "id": 1001}, "heightSource": "osm"}))
     els.append(prism_raw(ring_raw(CENTER, square(118.7870, 32.0590, 20, 30)),
                          19.8, "A0000001-0000-0000-0000-000000000002",
                          {"showEdge": True, "height": 19.8, "color": 3368601,
                           "tags": {"name": "六层住宅", "building": "residential",
                                    "building:levels": "6"},
-                          "type": "building"}))
+                          "type": "building",
+                          "osm": {"type": "way", "id": 1002}, "heightSource": "osm"}))
     els.append(prism_raw(ring_raw(CENTER, square(118.7862, 32.0578, 15, 15)),
                          17.42, "A0000001-0000-0000-0000-000000000003",
                          {"showEdge": True, "height": 17.42, "color": 10040098,
                           "tags": {"building": "yes"},
-                          "type": "building"}))
-    # 导出后手动改高:tags.height=10,元素高 15.5 → height_edited
+                          "type": "building",
+                          "osm": {"type": "way", "id": 1003},
+                          "heightSource": "estimated"}))
+    # 导出后手动改高:tags.height=10,元素高 15.5 → height_edited(启发式只给旧式无标记导出)
     els.append(prism_raw(ring_raw(CENTER, square(118.7850, 32.0580, 18, 12)),
                          15.5, "A0000001-0000-0000-0000-000000000004",
                          {"showEdge": True, "height": 15.5, "color": 16777215,
                           "tags": {"building": "yes", "height": "10"},
                           "type": "building"}))
-    # CENTERED 变体 + 场景平移 (10, 5)
+    # CENTERED 变体 + 场景平移 (10, 5) + 显式 user 定高(tags 12 → 用户改成 16,
+    # heightSource='user' 是显式标记,读入器不再报 height_edited)
     els.append(prism_centered(ring_raw(CENTER, square(118.7880, 32.0582, 25, 25)),
-                              12.0, "A0000001-0000-0000-0000-000000000005",
-                              {"showEdge": True, "height": 12.0, "color": 16777215,
+                              16.0, "A0000001-0000-0000-0000-000000000005",
+                              {"showEdge": True, "height": 16.0, "color": 16777215,
                                "tags": {"name": "平移过的楼", "building": "commercial",
                                         "height": "12"},
-                               "type": "building"},
+                               "type": "building",
+                               "osm": {"type": "way", "id": 1005},
+                               "heightSource": "user"},
                               moved_by=(10.0, 5.0)))
+    # relation 建筑(multipolygon):外环 + 庭院洞,JSTS 环拼接形态,与地块同构
+    rel_outer = square(118.7915, 32.0565, 40, 30)
+    rel_hole = square(118.7915 + 10 * mlon, 32.0565 + 8 * mlat, 15, 10)
+    els.append(prism_centered(ring_raw(CENTER, rel_outer + rel_hole),
+                              26.4, "A0000001-0000-0000-0000-000000000006",
+                              {"showEdge": True, "height": 26.4, "color": 16777215,
+                               "tags": {"name": "带庭院的楼", "building": "yes",
+                                        "height": "26.4"},
+                               "type": "building",
+                               "osm": {"type": "relation", "id": 2001},
+                               "heightSource": "osm"}))
 
-    # 道路 ×3:RAW 两条 + CENTERED 一条
+    # 道路 ×3:RAW 两条 + CENTERED 一条(新版导出带 properties.osm)
     road_main = ring_raw(CENTER, [(118.7840, 32.0600), (118.7870, 32.0598),
                                   (118.7900, 32.0596), (118.7930, 32.0595)])
     road_main = [c for i, c in enumerate(road_main)]
     els.append(seg_raw(road_main, False, "B0000001-0000-0000-0000-000000000001",
                        {"showEdge": False,
-                        "tags": {"highway": "primary", "name": "样例大道"}, "type": "road"}))
+                        "tags": {"highway": "primary", "name": "样例大道"}, "type": "road",
+                        "osm": {"type": "way", "id": 3001}}))
     road_foot = ring_raw(CENTER, [(118.7865, 32.0588), (118.7866, 32.0575)])
     els.append(seg_raw(road_foot, False, "B0000001-0000-0000-0000-000000000002",
-                       {"showEdge": False, "tags": {"highway": "footway"}, "type": "road"}))
+                       {"showEdge": False, "tags": {"highway": "footway"}, "type": "road",
+                        "osm": {"type": "way", "id": 3002}}))
     road_res = ring_raw(CENTER, [(118.7885, 32.0595), (118.7886, 32.0586)])
     els.append(seg_centered(road_res, False, "B0000001-0000-0000-0000-000000000003",
                             {"showEdge": False, "tags": {"highway": "residential"},
-                             "type": "road"}))
+                             "type": "road", "osm": {"type": "way", "id": 3003}}))
 
     # 地块 ×2:简单(RAW) + 带洞(CENTERED,JSTS 环拼接形态)
     els.append(prism_raw(ring_raw(CENTER, square(118.7855, 32.0586, 40, 35)),
@@ -248,6 +282,7 @@ def build_site_dict() -> dict:
             "VERSION": "1.0",
             "NAME": "ANY Place (source: OpenStreetMap) ArchiJSON Output",
             "DATE": "sample — 合成样例,非真实导出",
+            "CENTER": {"lat": CENTER[0], "lon": CENTER[1]},
         },
     }
 

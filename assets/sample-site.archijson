@@ -6,6 +6,59 @@
     "version": 0.1,
     "type": "Geometry"
    },
+   "type": "Segments",
+   "uuid": "F0000001-0000-0000-0000-000000000000",
+   "matrix": [
+    1.0,
+    0,
+    0,
+    0,
+    0,
+    1.0,
+    0,
+    0,
+    0,
+    0,
+    1.0,
+    0,
+    7.105427357601002e-15,
+    0.001536169984717617,
+    0,
+    1
+   ],
+   "properties": {
+    "showEdge": false,
+    "type": "bbox"
+   },
+   "position": {
+    "x": 7.105427357601002e-15,
+    "y": 0.001536169984717617,
+    "z": 0
+   },
+   "size": 3,
+   "coordinates": [
+    -250.31733665719136,
+    -250.31426441345747,
+    0,
+    250.31733665719145,
+    -250.31426441345744,
+    0,
+    250.31426431722076,
+    250.31733675342693,
+    0,
+    -250.31426431722082,
+    250.31733675342684,
+    0
+   ],
+   "filled": false,
+   "closed": true
+  },
+  {
+   "metadata": {
+    "protocol": "archijson",
+    "version": 0.1,
+    "type": "Geometry"
+   },
    "type": "Prism",
    "uuid": "A0000001-0000-0000-0000-000000000001",
    "matrix": [
@@ -35,7 +88,12 @@
      "building": "office",
      "height": "24"
     },
-    "type": "building"
+    "type": "building",
+    "osm": {
+     "type": "way",
+     "id": 1001
+    },
+    "heightSource": "osm"
    },
    "position": {
     "x": -269.1795503920899,
@@ -134,7 +192,12 @@
      "building": "residential",
      "building:levels": "6"
     },
-    "type": "building"
+    "type": "building",
+    "osm": {
+     "type": "way",
+     "id": 1002
+    },
+    "heightSource": "osm"
    },
    "position": {
     "x": -184.71016754290343,
@@ -231,7 +294,12 @@
     "tags": {
      "building": "yes"
     },
-    "type": "building"
+    "type": "building",
+    "osm": {
+     "type": "way",
+     "id": 1003
+    },
+    "heightSource": "estimated"
    },
    "position": {
     "x": -262.1339846437109,
@@ -412,7 +480,7 @@
     0,
     0,
     0,
-    12.0,
+    16.0,
     0,
     -77.94512857644419,
     39.6370732535441,
@@ -421,21 +489,26 @@
    ],
    "properties": {
     "showEdge": true,
-    "height": 12.0,
+    "height": 16.0,
     "color": 16777215,
     "tags": {
      "name": "平移过的楼",
      "building": "commercial",
      "height": "12"
     },
-    "type": "building"
+    "type": "building",
+    "osm": {
+     "type": "way",
+     "id": 1005
+    },
+    "heightSource": "user"
    },
    "position": {
     "x": -77.94512857644419,
     "y": 39.6370732535441,
     "z": 0
    },
-   "height": 12.0,
+   "height": 16.0,
    "segments": {
     "metadata": {
      "protocol": "archijson",
@@ -498,6 +571,125 @@
     "version": 0.1,
     "type": "Geometry"
    },
+   "type": "Prism",
+   "uuid": "A0000001-0000-0000-0000-000000000006",
+   "matrix": [
+    1.0,
+    0,
+    0,
+    0,
+    0,
+    1.0,
+    0,
+    0,
+    0,
+    0,
+    26.4,
+    0,
+    247.99289818728266,
+    -152.4572316204159,
+    0,
+    1
+   ],
+   "properties": {
+    "showEdge": true,
+    "height": 26.4,
+    "color": 16777215,
+    "tags": {
+     "name": "带庭院的楼",
+     "building": "yes",
+     "height": "26.4"
+    },
+    "type": "building",
+    "osm": {
+     "type": "relation",
+     "id": 2001
+    },
+    "heightSource": "osm"
+   },
+   "position": {
+    "x": 247.99289818728266,
+    "y": -152.4572316204159,
+    "z": 0
+   },
+   "height": 26.4,
+   "segments": {
+    "metadata": {
+     "protocol": "archijson",
+     "version": 0.1,
+     "type": "Geometry"
+    },
+    "type": "Segments",
+    "uuid": "A0000001-0000-0000-0000-000000000006-seg",
+    "matrix": [
+     1.0,
+     0,
+     0,
+     0,
+     0,
+     1.0,
+     0,
+     0,
+     0,
+     0,
+     1.0,
+     0,
+     247.99289818728266,
+     -152.4572316204159,
+     0,
+     1
+    ],
+    "properties": {
+     "showEdge": false
+    },
+    "position": {
+     "x": 247.99289818728266,
+     "y": -152.4572316204159,
+     "z": 0
+    },
+    "size": 3,
+    "coordinates": [
+     -16.304830200557547,
+     -11.788435453570088,
+     0,
+     24.125035672437832,
+     -12.090117406898315,
+     0,
+     24.516896543652706,
+     17.718923126864354,
+     0,
+     -16.12928185437704,
+     18.05759091767024,
+     0,
+     -16.304830200557547,
+     -11.788435453570088,
+     0,
+     -6.143929702694436,
+     -3.9175631610342236,
+     0,
+     9.102644498005134,
+     -4.076732525891259,
+     0,
+     9.169741724770859,
+     5.88514480487143,
+     0,
+     -5.887516777985752,
+     5.917188312592145,
+     0,
+     -6.143929702694436,
+     -3.9175631610342236,
+     0
+    ],
+    "filled": false,
+    "closed": true
+   }
+  },
+  {
+   "metadata": {
+    "protocol": "archijson",
+    "version": 0.1,
+    "type": "Geometry"
+   },
    "type": "Segments",
    "uuid": "B0000001-0000-0000-0000-000000000001",
    "matrix": [
@@ -524,7 +716,11 @@
      "highway": "primary",
      "name": "样例大道"
     },
-    "type": "road"
+    "type": "road",
+    "osm": {
+     "type": "way",
+     "id": 3001
+    }
    },
    "position": {
     "x": -51.04723744443908,
@@ -580,7 +776,11 @@
     "tags": {
      "highway": "footway"
     },
-    "type": "road"
+    "type": "road",
+    "osm": {
+     "type": "way",
+     "id": 3002
+    }
    },
    "position": {
     "x": -235.01432627481012,
@@ -630,7 +830,11 @@
     "tags": {
      "highway": "residential"
     },
-    "type": "road"
+    "type": "road",
+    "osm": {
+     "type": "way",
+     "id": 3003
+    }
    },
    "position": {
     "x": -46.308957019713745,
@@ -982,6 +1186,10 @@
  "properties": {
   "VERSION": "1.0",
   "NAME": "ANY Place (source: OpenStreetMap) ArchiJSON Output",
-  "DATE": "sample — 合成样例,非真实导出"
+  "DATE": "sample — 合成样例,非真实导出",
+  "CENTER": {
+   "lat": 32.057978,
+   "lon": 118.78904
+  }
  }
 }

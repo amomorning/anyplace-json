@@ -143,7 +143,7 @@ for f in g.faces:
 
 ## 7. 与 .geojson 互相标注(两边都要 id 时)
 
-archijson 没有 OSM id;.geojson 有。配对后可把 id/名称互相回填:
+旧版导出没有 OSM id,.geojson 有;配对后可把 id/名称互相回填(新版导出元素带 `properties.osm`,`b.osm_id` 直取,免配对):
 
 ```python
 from anyplace_io import load_site, load_overpass, georeference
@@ -167,7 +167,7 @@ for w in op["ways"]:
         pairs[w["id"]] = cand
 ```
 
-要彻底省掉配对,需要导出端把 OSM id 写进元素属性;当前版本仍按形状/名称配对。
+旧版导出要彻底省掉配对,只能等导出端把 OSM id 写进元素属性(新版已支持,`properties.osm`);旧版文件仍按形状/名称配对。
 
 ## 8. 两份 archijson 对比(场次 / 版本差异)
 

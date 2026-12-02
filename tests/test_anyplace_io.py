@@ -63,11 +63,37 @@ def site():
 
 
 def test_counts(site):
-    # 5 栋有效建筑 + 1 栋退化;3 条路;2 块地;1 个未知类型
-    assert len(site.buildings) == 6
+    # 6 栋有效建筑(含 1 栋 relation 多环)+ 1 栋退化;3 条路;2 块地;1 个未知类型
+    # 图框环(properties.type='bbox')被读入器消费,不进 other_elements
+    assert len(site.buildings) == 7
     assert len(site.roads) == 3
     assert len(site.blocks) == 2
     assert len(site.other_elements) == 1
+
+
+def test_osm_and_bbox_fields(site):
+    """新版导出字段:properties.osm(type/id)、properties.CENTER、图框环。"""
+    rel = next(b for b in site.buildings if b.osm_type == "relation")
+    assert (rel.osm_type, rel.osm_id) == ("relation", 2001)
+    assert rel.name == "带庭院的楼" and rel.height_source == "osm"
+    way = next(b for b in site.buildings if b.osm_id == 1003)
+    assert way.height_source == "estimated" and way.rule == "random"
+    road = next(r for r in site.roads if r.osm_id == 3001)
+    assert road.osm_type == "way"
+    blk = site.blocks[0]
+    assert blk.osm_type is None and blk.osm_id is None   # 地块是生成物,不写 osm
+    assert site.center == (32.057978, 118.789040)
+    assert site.bbox_ring is not None and site.bbox_ring.area > 200_000
+    assert any(i.code == "bbox_ring" for i in site.issues)
+
+
+def test_relation_building_hole(site):
+    """relation 多环建筑:单条 Segments 外环+庭院洞,读入器切分还原 interior。"""
+    rel = next(b for b in site.buildings if b.osm_type == "relation")
+    assert len(rel.polygon.interiors) == 1
+    assert rel.height_m == 26.4
+    # 40×30 外环 − 15×10 庭院 = 1050 m²(整米量化下允许小误差)
+    assert rel.footprint_area_m2 == pytest.approx(1050.0, rel=0.06)
 
 
 def test_height_rules_from_tags(site):
@@ -88,11 +114,16 @@ def test_levels_times_33(site):
 
 
 def test_height_edited_issue(site):
-    codes = {i.code for i in site.issues}
-    assert "height_edited" in codes
+    """旧式无标记导出走启发式;显式 heightSource='user' 不再报(不猜)。"""
+    codes = [i.code for i in site.issues]
+    assert codes.count("height_edited") == 1
     edited = next(b for b in site.buildings
                   if b.tags.get("height") == "10" and b.footprint_area_m2 > 0)
     assert edited.height_m == 15.5  # 元素高度优先于标签
+    assert edited.height_source is None
+    # 显式 user 定高:元素值与 tags 不同也不报启发式 issue
+    user = next(b for b in site.buildings if b.height_source == "user")
+    assert user.height_m == 16.0 and user.tag_height_m == 12.0
 
 
 def test_raw_variant_world_equals_coordinates(site):
@@ -177,14 +208,40 @@ def test_matrix_affine_rotation():
 
 def test_summarize_keys(site):
     s = aio.summarize(site)
-    assert s["counts"]["buildings"] == 6
+    assert s["counts"]["buildings"] == 7
     assert s["height_rule"]["levels"] == 1
+    assert s["height_source"] == {"user": 1, "osm": 3, "estimated": 1, "unmarked": 2}
+    assert s["has_bbox_ring"] is True and s["has_center"] is True
     assert s["road_length_by_class_m"]["primary"] == pytest.approx(851, abs=5)
     assert s["coverage"] is not None
+
+
+def test_legacy_export_has_no_new_fields():
+    """旧式导出(无 osm/heightSource/CENTER/bbox):字段全 None,启发式照旧。"""
+    d = build_site_dict()
+    d["geometryElements"] = [e for e in d["geometryElements"]
+                             if (e.get("properties") or {}).get("type") != "bbox"]
+    for e in d["geometryElements"]:
+        props = e.get("properties") or {}
+        props.pop("osm", None)
+        props.pop("heightSource", None)
+        seg = e.get("segments")
+        if isinstance(seg, dict):
+            seg.get("properties", {}).pop("osm", None)
+    d["properties"].pop("CENTER")
+    site = aio.load_site(d)
+    assert site.center is None and site.bbox_ring is None
+    assert all(b.osm_type is None and b.osm_id is None for b in site.buildings)
+    assert all(r.osm_type is None for r in site.roads)
+    assert site.issue_codes("warning").keys() == {
+        "degenerate_ring", "unknown_element_type", "random_heights"}
+    assert "no_georeference" in site.issue_codes("info")
 
 
 def test_issues_levels(site):
     site = aio.load_site(SAMPLE)
     assert site.issue_codes("warning").keys() == {
         "degenerate_ring", "unknown_element_type", "random_heights"}
-    assert "no_georeference" in site.issue_codes("info")
+    info = site.issue_codes("info")
+    assert "center_from_export" in info      # 新版导出带 CENTER
+    assert "bbox_ring" in info               # 新版导出带图框环

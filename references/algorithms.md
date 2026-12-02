@@ -59,13 +59,13 @@ rule = 'height'  if tags.height 有值
      = 'random'  else([10,30) 预估)
 ```
 
-- 元素高度 = 元素顶层 `height` 字段(= matrix[10]);`|元素高 − 标签推得高|> 1 m` → `height_edited`(前端定义过),以元素值为准。
+- 元素高度 = 元素顶层 `height` 字段(= matrix[10]),以元素值为准。高度来源:新版导出 `properties.heightSource`('user'/'osm'/'estimated')显式直取;旧版无标记,`|元素高 − 标签推得高|> 1 m` → 启发式报 `height_edited`(前端定义过)。
 - `floors`:levels 规则 = 标签层数(精确);其余 = `max(1, round(h/3.3))` 估计。
 - `gfa_m2 = floors × footprint_area`。
 
 ## 5. 地理配对(georeference)
 
-archijson 无地理参考;.geojson(Overpass JSON)有原始经纬度;两边没有共同 id。换投影中心 ≈ 平移(protocol §7),于是:
+新版导出带 properties.CENTER 时无需配对(`site.center` 直取,`georeference` 返回 `source='export'`)。旧版导出:archijson 无地理参考,.geojson(Overpass JSON)有原始经纬度;两边没有共同 id。换投影中心 ≈ 平移(protocol §7),于是:
 
 ```
 1. c0 = OSM 建筑顶点经纬度均值(临时投影中心)

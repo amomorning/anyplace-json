@@ -76,7 +76,7 @@ class HalfEdge:
     nxt: int                       # 面环游的下一个半边(构建后填)
     prv: int                       # 面环游的上一个半边(构建后填)
     line: LineString               # 几何:origin → target 折线(弯道保留原顶点)
-    road_index: int                # 来源 site.roads 下标(可查 highway 类别 / tags)
+    road_index: int                # 来源 site.roads 下标;-1 = 图框环(bbox_ring)边界边
     length_m: float
 
     @property
@@ -329,6 +329,15 @@ def build_site_graph(site: "aio.Site",
     lines = [r.line for r in site.roads
              if not r.line.is_empty and r.line.geom_type == "LineString"
              and len(r.line.coords) >= 2]
+    n_roads = len(lines)
+    if site.bbox_ring is not None and not site.bbox_ring.is_empty:
+        # 新版导出携带图框环(properties.type='bbox'):并入作外部边界,
+        # 边界街区不再因图框缺失而开敞(Nanjing 旧文件 19 面,新导出可望接近地块数)
+        ring = LineString(site.bbox_ring.exterior)
+        if ring.length >= 3:
+            lines.append(ring)
+            g.issues.append(("bbox_boundary",
+                             "图框环已并入作外部边界(road_index=-1 的边),边界街区可以闭合"))
     if not lines:
         g.issues.append(("road_network_empty", "site.roads 没有可用的道路中心线"))
         return g
@@ -376,7 +385,7 @@ def build_site_graph(site: "aio.Site",
             cs = list(seg.coords)
             cs[0] = a0
             cs[-1] = a1
-            pieces.append(([(c[0], c[1]) for c in cs], i))
+            pieces.append(([(c[0], c[1]) for c in cs], i if i < n_roads else -1))
 
     # 4) 节点 + 半边(twin 相邻成对:id ^ 1)
     node_key: dict[tuple[float, float], int] = {}

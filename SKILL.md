@@ -4,13 +4,14 @@ description: >
   Read ANYPlace archijson exports (OSM site captures) into shapely geometry
   and a half-edge site graph. Coordinates come in RAW (world) or CENTERED
   (centroid-origin) variants; heights follow three tag rules (height /
-  levels×3.3 / estimated); center lat/lon is not stored — recover via
-  pairing with the Overpass .geojson export. Road centerlines → nodes →
-  half-edges → block faces, with buildings/blocks attached per face. For
-  architecture students and generative design. Use when a task involves
-  any-place-output.archijson, anyplace, ANY Place, archijson, OSM 场地基底,
-  场地 graph, 半边数据结构, 街区, 建筑占地, 容积率, 覆盖率, 路网,
-  生成设计, 地理配对.
+  levels×3.3 / estimated); new exports carry center lat/lon in
+  properties.CENTER (legacy ones need pairing with the Overpass .geojson
+  export) plus properties.osm ids, heightSource and a bbox boundary ring.
+  Road centerlines → nodes → half-edges → block faces, with
+  buildings/blocks attached per face. For architecture students and
+  generative design. Use when a task involves any-place-output.archijson,
+  anyplace, ANY Place, archijson, OSM 场地基底, 场地 graph, 半边数据结构,
+  街区, 建筑占地, 容积率, 覆盖率, 路网, 生成设计, 地理配对.
 ---
 
 # ArchiJSON(ANYPlace 场地基底)读取与场地 graph
@@ -20,7 +21,7 @@ ANYPlace 导出三个文件,本技能只读:archijson(主读)、geojson(Overpass
 ## 读入两条路
 
 1. `load_site(path)` → shapely 几何;`build_site_graph(site)` → 半边场地 graph。
-2. 要经纬度:`georeference(site, geojson)` 恢复中心点,`invert_convert_to_xy()` 把任何本地几何放回经纬度(archijson 不携带中心点)。
+2. 要经纬度:新版导出 `site.center` 直取(properties.CENTER);旧版用 `georeference(site, geojson)` 配对恢复,`invert_convert_to_xy()` 把任何本地几何放回经纬度。
 
 先看 `site.issues`:`random_heights`(尚未定高的楼)、`no_georeference`(提醒配对)。
 
@@ -29,12 +30,12 @@ ANYPlace 导出三个文件,本技能只读:archijson(主读)、geojson(Overpass
 | # | 要点 | 漏掉的后果 |
 |---|---|---|
 | 1 | 坐标原点两变体:**RAW**(早期导出,coordinates 即世界坐标)/ **CENTERED**(新版,质心为原点);统一公式 `世界 = position + M线性·(coord − mean)` | RAW 双重偏移;CENTERED 塌到原点 |
-| 2 | 单位米;+x 东、+y 北、z 向上;原点 = 导出时点击的中心点(文件里没有) | 单位/轴向错 |
-| 3 | 高度三档看 tags:`height` 标签 / `building:levels` × 3.3 / 皆无按 [10,30) 预估。前端可逐栋改高,导出常已改好——元素值优先 | 高度口径错 |
+| 2 | 单位米;+x 东、+y 北、z 向上;原点 = 导出时点击的中心点(新版在 `properties.CENTER`,旧版不在文件里) | 单位/轴向错 |
+| 3 | 高度三档看 tags:`height` 标签 / `building:levels` × 3.3 / 皆无按 [10,30) 预估(新版按 OSM id 播种,可复现)。前端可逐栋改高,导出常已改好——元素值优先;新版 `properties.heightSource` 显式标来源 | 高度口径错 |
 | 4 | 顶点带 ±0.5 m 整米量化;单栋面积 ±1~2% 正常;配对 RMS ~0.25 m 正常 | 把量化当错误 |
-| 5 | 地块外环与洞可能拼在一条 Segments(读入器已切);MultiPolygon 丢弃;建筑只收 way(relation 不在文件里) | 带洞画实心;漏楼 |
+| 5 | 外环与洞可能拼在一条 Segments(读入器已切);新版收录 relation 建筑与 MultiPolygon 地块(旧版没有),图框环作 `properties.type='bbox'` 元素 | 带洞画实心;旧版导出漏楼 |
 
-另两条:OSM id 不进文件(与 .geojson 只能按形状/名称配对,`georeference()` 已实现);环首尾重复(读入器已去重)。
+另两条:新版导出 `properties.osm = {type,id}` 直连 OSM(旧版不进文件,与 .geojson 只能按形状/名称配对,`georeference()` 已实现);环首尾重复(读入器已去重)。
 
 ## 场地 graph:半边数据结构(核心)
 
@@ -56,15 +57,17 @@ g.unassigned_buildings              # 路网不闭合处无面,建筑落在这�
 format_summary(g)                   # 人读摘要
 ```
 
-构建:端点吸附 → 交叉平面化 → 半边 + 旋转系统(出边按方位角 CCW)→ 面环游 `next(h) = σ_prev(twin(h))` → polygonize 构面 → 嵌套环路成洞 → 建筑地块挂最小包含面。面的口径是道路中心线围合;公式见 algorithms.md。
+构建:端点吸附 → 交叉平面化 → 半边 + 旋转系统(出边按方位角 CCW)→ 面环游 `next(h) = σ_prev(twin(h))` → polygonize 构面 → 嵌套环路成洞 → 建筑地块挂最小包含面。面的口径是道路中心线围合;新版导出带图框环时并入作外部边界(对应半边 `road_index=-1`),边界街区可以闭合;公式见 algorithms.md。
 
 ## 体检(读入后第一件事)
 
 | issue code | 含义 | 处理 |
 |---|---|---|
-| `random_heights` | 尚未在前端定高的楼,高度按 [10,30) 预估 | 高度结论按口径分开;或回前端改高再导出 |
-| `no_georeference` | 文件未带中心点 | 要经纬度跑 `georeference()`;未来导出若带 properties.CENTER 会直取 |
-| `height_edited` | 高度被人工定义过(tags 推得值 ≠ 元素值) | 以元素高度为准 |
+| `random_heights` | 尚未在前端定高的楼,高度按 [10,30) 预估(新版可复现) | 高度结论按口径分开;或回前端改高再导出 |
+| `center_from_export` | 新版导出带 properties.CENTER | 免配对,`site.center` 直取 |
+| `no_georeference` | 文件未带中心点(旧版导出) | 要经纬度跑 `georeference()` |
+| `bbox_ring` | 新版导出带图框环 | 已入 `site.bbox_ring`;graph 并入作外部边界 |
+| `height_edited` | 高度被人工定义过(旧版无标记时的启发式;新版看 `height_source`) | 以元素高度为准 |
 | `hole_concatenated` | 单条 Segments 含外环+洞 | 已自动切分,interiors 里有洞 |
 | `degenerate_ring` | 顶点 <3 | 保留记录、几何置空 |
 | `unknown_element_type` | 非 Prism/Segments 或非 building/road/block | 进 `site.other_elements` |
@@ -72,7 +75,7 @@ format_summary(g)                   # 人读摘要
 
 ## 验证
 
-`tests/` 53 个用例:黄金投影值对账、南京真实文件回归(113 建筑 / 97 道路 /50 地块;graph 144 节点 / 177 边 / 19 街区面)、半边不变量与合成拓扑。
+`tests/` 59 个用例:黄金投影值对账、南京真实文件回归(113 建筑 / 97 道路 /50 地块;graph 144 节点 / 177 边 / 19 街区面)、半边不变量与合成拓扑。
 
 ## 用法
 
