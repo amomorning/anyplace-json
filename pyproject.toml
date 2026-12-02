@@ -1,0 +1,21 @@
+[project]
+name = "anyplace-json-skill"
+version = "0.2.0"
+description = "Site-base reader for ANY Place archijson exports (OpenStreetMap site models): shapely geometry + half-edge site graph"
+requires-python = ">=3.10"
+dependencies = [
+    "shapely>=2.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+]
+
+# Virtual project: the scripts are run in place, never installed as a package.
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+pythonpath = ["scripts"]
+testpaths = ["tests"]

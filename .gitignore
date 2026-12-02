@@ -1,0 +1,11 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# 测试/交互产物
+out/
+.pytest_cache/
+
+# 作者私人备忘(不随仓库分发)
+IMPROVE.md
