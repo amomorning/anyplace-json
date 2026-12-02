@@ -25,8 +25,8 @@ PIPELINE = [
                   " → Polygon;RAW/CENTERED 两种坐标原点变体统一还原"),
     ("ring split", "JSTS Polygon.getCoordinates() 把外环与内环拼接导出 → 逐环扫描切分"
                    " → 外环 + interior"),
-    ("height rule", "tags.height → parseFloat;building:levels → parseInt × 3.3;"
-                    "皆无 → 导出时刻按 [10,30) 预估"),
+    ("height rule", "tags.height 有值用标签;building:levels 有值取整层数 × 3.3;"
+                    "皆无 → 按 [10,30) 预估(尚未在前端定高)"),
     ("area", "shapely Polygon.area(米²),顶点带 ≤0.5 m 整米量化误差"),
     ("GFA", "floors × footprint;floors = levels(精确)或 round(height/3.3)(估计)"),
     ("road length", "LineString.length(中心线,数据无宽度)"),
@@ -52,7 +52,7 @@ def format_summary(site: "aio.Site") -> str:
     hr = s["height_rule"]
     lines.append(f"高度规则: 标高 {hr['height']}  层数×3.3 {hr['levels']}"
                  f"  预估 {hr['random']}"
-                 + ("   ← 预估高度重新导出会变,体量对比时留意" if hr["random"] else ""))
+                 + ("   ← 预估楼 = 尚未在前端定高,涉及高度的结论按口径分开" if hr["random"] else ""))
     hm = s["heights_m"]
     if hm["max"] is not None:
         lines.append(f"高度: {hm['min']:.1f} – {hm['max']:.1f} m")

@@ -109,7 +109,7 @@ def reflow(text: str) -> str:
                     i += 1
                 else:
                     break
-            out.append(item)
+            out.append(fix_cjk_latin_spacing(item))
             continue
         # 散文段落合并
         para = ln.rstrip()
@@ -123,6 +123,7 @@ def reflow(text: str) -> str:
             para = _join(para, nxt.strip())
             ended_hard = para.endswith("  ")
             i += 1
+        para = fix_cjk_latin_spacing(para)
         out.append(para)
     return "\n".join(out) + ("\n" if text.endswith("\n") else "")
 

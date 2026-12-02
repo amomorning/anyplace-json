@@ -40,7 +40,7 @@ for b in site.buildings:
 trimesh.util.concatenate(meshes).export("site.glb")
 ```
 
-预估楼的体量是占位,做体量对比前建议在 ANYPlace 里改高或按推敲值替换。地块贴地层(z −1~0),要地面效果可单独拉 0.2 m。
+预估楼 = 尚未在前端定高的楼;体量对比前建议回 ANYPlace 改高重新导出,或按推敲值替换。地块贴地层(z −1~0),要地面效果可单独拉 0.2 m。
 
 ## 3. 街区填充(在面上布置新体量,再回写 archijson)
 

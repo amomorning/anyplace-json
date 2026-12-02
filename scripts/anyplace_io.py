@@ -453,7 +453,7 @@ def _parse_element(el: dict, idx: int, site: Site) -> None:
                 height = (el.get("matrix") or [0] * 16)[10]
             if rule != "random" and tag_h is not None and abs(height - tag_h) > 1.0:
                 site.issues.append(Issue("height_edited", "info",
-                                         f"building #{idx} 导出后手动改过高度:{tag_h} → {height}", idx))
+                                         f"building #{idx} 高度被人工定义过:{tag_h} → {height}(以元素值为准)", idx))
             site.buildings.append(Building(
                 poly, height, rule, lv,
                 props.get("color"), tags, tags.get("name"),
@@ -507,8 +507,9 @@ def load_site(src: Union[str, Path, dict]) -> Site:
     n_random = sum(1 for b in site.buildings if b.rule == "random")
     if n_random:
         site.issues.append(Issue("random_heights", "warning",
-                                 f"{n_random} 栋建筑导出时无 height/levels 标签,高度按 "
-                                 f"[{RANDOM_HEIGHT_MIN},{RANDOM_HEIGHT_MAX}) 米预估,重新导出会变"))
+                                 f"{n_random} 栋建筑无 height/levels 标签,高度按 "
+                                 f"[{RANDOM_HEIGHT_MIN},{RANDOM_HEIGHT_MAX}) 米预估(尚未在前端定高);"
+                                 "要精确高度可在前端改高后重新导出,或在生成设计里自行指定"))
     return site
 
 

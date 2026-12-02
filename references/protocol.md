@@ -1,6 +1,6 @@
 # ArchiJSON 数据协议(ANYPlace 导出)
 
-本文只依据导出文件本身与真实导出 `assets/reference-nanjing.archijson`归纳,记录数据**是什么**;读入器如何还原见 `algorithms.md`。导出端的实现不在本文范围(可能变化,协议不变)。
+本文只依据导出文件本身与真实导出 `assets/reference-nanjing.archijson` 归纳,记录数据**是什么**;读入器如何还原见 `algorithms.md`。导出端的实现不在本文范围(可能变化,协议不变)。
 
 ## 1. 顶层结构
 
@@ -17,7 +17,7 @@
 
 `geometryElements` 元素可能是 JSON 字符串,读入器要容错。
 
-前向兼容:若导出在 properties 中写入 `CENTER`(格式 `{"lat": .., "lon": ..}`或 `[lat, lon]`),读入器直取为 `site.center`,免地理配对;当前版本的导出没有这个字段,读入器对新旧两种导出两态兼容。
+前向兼容:若导出在 properties 中写入 `CENTER`(格式 `{"lat": .., "lon": ..}` 或 `[lat, lon]`),读入器直取为 `site.center`,免地理配对;当前版本的导出没有这个字段,读入器对新旧两种导出两态兼容。
 
 ## 2. 元素公共字段
 
@@ -38,7 +38,7 @@
 | `block` | Prism | `{showEdge, type}` | `height` 恒为 **1**;`position.z` 恒为 **−1**(块体铺在 z∈[−1,0]) |
 | `road` | Segments(顶层平铺) | `{showEdge, tags, type}` | `size`(3)、`coordinates`、`filled:false`、`closed:false` |
 
-- `color`:0xFFFFFF(16777215,有 height 标签)/ 0x336699(3368601,有building:levels)/ 0x993322(10040098,都无)。只反映导出时刻的高度规则,不随手动改高更新——判定规则一律看 tags。
+- `color`:0xFFFFFF(16777215,有 height 标签)/ 0x336699(3368601,有 building:levels)/ 0x993322(10040098,都无)。只反映导出时刻的高度规则,不随手动改高更新——判定规则一律看 tags。
 - `tags`:原样透传的 OSM 标签(name、building、building:levels、height、highway、oneway、layer、bridge、tunnel…)。
 
 ## 4. Segments 几何字段
@@ -74,8 +74,8 @@ tags.height 有值          → 该值(米),规则 'height'
 否则                      → [10, 30) m 预估,规则 'random'
 ```
 
-- 预估楼在真实导出中占比很高(参考文件 113 栋里 104 栋):中国城市 OSM建筑普遍缺 height/levels 标签。这些高度按典型体量预估,作为场地基底是正常工作方式,但**不可复现**——同一场地两次导出,这批楼的高会变;精细对比前建议替换为推敲值,或按口径单独标注。
-- 手动改高(会话里有滑条)只改元素 `height`,tags 不动 → `height_edited` 可检。
+- 预估楼在真实导出中占比很高(参考文件 113 栋里 104 栋):中国城市 OSM 建筑普遍缺 height/levels 标签。这些高度按典型体量预估(即尚未在前端定高的楼),作为场地基底是正常工作方式,但**不可复现**——同一场地两次导出,这批楼的高会变;精细对比前建议替换为推敲值,或按口径单独标注。
+- 手动改高(前端有滑条)只改元素 `height`,tags 不动 → `height_edited` 可检。**在前端定义高度是预期流程**:导出的数据常已是改好的版本,解析一律以元素字段优先。
 - 元素 `height` 与 `matrix[10]` 一致(z 缩放);解析优先元素字段。
 
 ## 7. 单位与坐标系
@@ -103,7 +103,7 @@ tags.height 有值          → 该值(米),规则 'height'
 ```
 
 - 内容 = 建筑 + 公路两部分查询的并集(一部分失败也有数据)。
-- 与 archijson 的对应关系:archijson 的建筑 = elements 里 `tags.building`的 way(**按数组顺序、逐顶点**),道路 = `tags.highway` 的 way。顺序不保证一致,id 又没进 archijson——配对只能按形状/名称。
+- 与 archijson 的对应关系:archijson 的建筑 = elements 里 `tags.building` 的 way(**按数组顺序、逐顶点**),道路 = `tags.highway` 的 way。顺序不保证一致,id 又没进 archijson——配对只能按形状/名称。
 - 日期线索:元素里有 `nodes` = 旧版查询产物;只有 way = 新版查询。新版 .geojson 与 archijson 的 way 数应严格相等。
 
 ## 9. .obj 导出
