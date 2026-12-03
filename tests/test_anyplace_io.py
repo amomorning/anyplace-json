@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 
 import pytest
-from shapely.geometry import Point
+from shapely.geometry import LineString, Point
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
@@ -245,3 +245,25 @@ def test_issues_levels(site):
     info = site.issue_codes("info")
     assert "center_from_export" in info      # 新版导出带 CENTER
     assert "bbox_ring" in info               # 新版导出带图框环
+
+
+def test_gbk_mojibake_name_repaired():
+    """文件被按 GBK 保存(Windows ANSI):GBK 字节恰好也是合法 UTF-8,
+    中文名被静默读成乱码 —— 读入器无损修复 name,tags 原样保留。"""
+    real = "太平路"
+    moji = real.encode("gbk").decode("utf-8")
+    assert moji != real
+    road = aio.element_from_linestring(LineString([(0, 0), (10, 0)]),
+                                       {"highway": "residential", "name": moji})
+    site = aio.load_site(aio.dump_archijson([road]))
+    assert site.roads[0].name == real
+    assert site.roads[0].tags["name"] == moji   # tags 原样透传,不改写
+    assert site.issue_codes().get("gbk_name_mojibake") == 1
+
+
+def test_mojibake_no_false_positive():
+    """正确名字(含 ·)、纯英文、正常中文都不触发修复。"""
+    assert aio.repair_mojibake("约翰·塞纳") is None
+    assert aio.repair_mojibake("Building A") is None
+    assert aio.repair_mojibake("样例大厦") is None
+    assert aio.repair_mojibake("") is None

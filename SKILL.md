@@ -72,6 +72,7 @@ format_summary(g)                   # 人读摘要
 | `degenerate_ring` | 顶点 <3 | 保留记录、几何置空 |
 | `unknown_element_type` | 非 Prism/Segments 或非 building/road/block | 进 `site.other_elements` |
 | `not_anyplace_export` | properties.NAME 不是 ANYPlace | 仍按协议解析 |
+| `gbk_name_mojibake` | 文件被按 GBK 保存(Windows ANSI),中文名乱码 | 已无损修复 name(tags 原样);根治请另存为 UTF-8 |
 
 ## 验证
 

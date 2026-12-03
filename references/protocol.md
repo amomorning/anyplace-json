@@ -17,6 +17,8 @@
 
 `geometryElements` 元素可能是 JSON 字符串,读入器要容错。
 
+**文件编码必须是 UTF-8**(JSON 规范,RFC 8259)。Windows 下用 ANSI(GBK)另存会让中文名乱码(GBK 字节常恰好也是合法 UTF-8,静默错读):读入器检测到后按 GBK 无损修复 `name`,记 `gbk_name_mojibake`;tags 原样保留。根治:写入/另存一律 UTF-8。
+
 `properties.CENTER`:新版导出直接携带中心点经纬度 `{"lat": .., "lon": ..}`(读入器也接受 `{"latitude": .., "longitude": ..}` / `[lat, lon]`),直取为 `site.center`,免地理配对;旧版导出没有这个字段,读入器对新旧两种导出两态兼容。
 
 ## 2. 元素公共字段

@@ -394,6 +394,29 @@ def _height_rule3(tags: dict) -> tuple[str, Optional[float], Optional[float]]:
     return "random", None, None
 
 
+def repair_mojibake(s: str) -> Optional[str]:
+    """修复“GBK 字节被按 UTF-8 读入”的中文名(Windows ANSI 另存的文件)。
+
+    例如 '̫ƽ·' ← '太平路' 的 GBK 字节(CC AB C6 BD C2 B7)恰好也是合法
+    UTF-8,静默解码成乱码。修复 = 按 UTF-8 编回字节、按 GBK 解码,无损可逆。
+
+    触发条件保守(正确名字含 · / 纯英文名不触发):串内无基本 CJK、但含乱码
+    区字符(U+0080–U+036F),且按 GBK 解回后出现基本 CJK。方向不能反:
+    对正确中文走 UTF-8→GBK 解码会得到另一种看似合法的乱码。
+    """
+    if not s or any(0x4E00 <= ord(c) <= 0x9FFF for c in s):
+        return None
+    if not any(0x80 <= ord(c) <= 0x36F for c in s):
+        return None
+    try:
+        fixed = s.encode('utf-8').decode('gbk')
+    except (UnicodeEncodeError, UnicodeDecodeError):
+        return None
+    if fixed == s or not any(0x4E00 <= ord(c) <= 0x9FFF for c in fixed):
+        return None
+    return fixed
+
+
 def _parse_center(props: dict) -> Optional[tuple[float, float]]:
     """properties.CENTER 直取中心点经纬度(新版导出写入;旧版无 → None)。
 
@@ -556,6 +579,22 @@ def load_site(src: Union[str, Path, dict]) -> Site:
         site.issues.append(Issue("bbox_ring", "info",
                                  "文件含图框环(properties.type='bbox'),"
                                  "build_site_graph 会并入作外部边界"))
+
+    # Windows ANSI(GBK)另存的文件:GBK 字节常恰好也是合法 UTF-8,中文
+    # 名被静默读成乱码 —— 无损修复 name,tags 原样保留
+    fixed_names, example = 0, None
+    for rec in site.buildings + site.roads:
+        if rec.name:
+            fixed = repair_mojibake(rec.name)
+            if fixed:
+                example = example or (rec.name, fixed)
+                rec.name = fixed
+                fixed_names += 1
+    if fixed_names:
+        site.issues.append(Issue("gbk_name_mojibake", "warning",
+                                 f"{fixed_names} 个 name 是 GBK 字节被按 UTF-8 读入的乱码,"
+                                 f"已无损修复(如 {example[0]!r} → {example[1]!r});"
+                                 "tags 原样保留;根治请把文件另存为 UTF-8"))
 
     n_random = sum(1 for b in site.buildings if b.rule == "random")
     if n_random:
