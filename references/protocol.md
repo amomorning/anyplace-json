@@ -94,22 +94,20 @@ tags.height 有值          → 该值(米),规则 'height'
 
 ## 8. .geojson 导出(Overpass JSON,不是 RFC 7946)
 
-内容就是 Overpass API 的原始响应:
-
 ```json
 {
-  "version": 0.6, "generator": "Overpass API ...", "osm3s": {...},
   "elements": [
     {"type": "way", "id": 123, "bounds": {...},
      "nodes": [...],                       // 旧版查询才有
      "geometry": [{"lat": 32.059, "lon": 118.786}, ...],
      "tags": {"building": "yes", ...}},
-    {"type": "node", ...}                  // 旧版查询带递归才有;新版只有 way
+    {"type": "node", ...}                  // 仅旧版查询有;新版瘦身查询只有 way / relation
   ]
 }
 ```
 
-- 内容 = 建筑(含 relation)+ 公路两部分查询的并集(一部分失败也有数据)。
+- 顶层字段两代有差:旧版 = Overpass 原始响应,带 `version` / `generator` / `osm3s`;新版 = 建筑、道路两条查询结果合并后的 `{"elements": [...]}`,只此一个字段。读入只看 `elements`。
+- 内容 = 建筑(含 relation)+ 公路两部分查询结果(新版两查询并行,建筑在前道路在后;一部分失败也有数据)。
 - 与 archijson 的对应关系:archijson 的建筑 = elements 里 `tags.building` 的 way 与 relation(新版;relation 的成员几何在 `members[].geometry`,role `outer`/`inner`),道路 = `tags.highway` 的 way。顺序不保证一致;新版 archijson 带 `properties.osm` 可直连,旧版 id 不在文件里,只能按形状/名称配对。
 - 日期线索:元素里有 `nodes` = 旧版查询产物;只有 way = 瘦身查询;出现 relation = 带 relation 的新版建筑查询。
 

@@ -76,7 +76,7 @@ format_summary(g)                   # 人读摘要
 
 ## 验证
 
-`tests/` 59 个用例:黄金投影值对账、南京真实文件回归(113 建筑 / 97 道路 /50 地块;graph 144 节点 / 177 边 / 19 街区面)、半边不变量与合成拓扑。
+`tests/` 61 个用例:黄金投影值对账、南京真实文件回归(113 建筑 / 97 道路 /50 地块;graph 144 节点 / 177 边 / 19 街区面)、半边不变量与合成拓扑。
 
 ## 用法
 
@@ -122,7 +122,7 @@ save_archijson("generated.archijson", els)
 - 路宽 → 数据里没有,按 highway 类别假设是设计决策。
 - 经纬度 → `georeference()` 配对恢复,或已知中心点用 `invert_convert_to_xy()`。
 - 新体量放回 → `element_from_polygon` + `save_archijson`。
-- relation 建筑 / MultiPolygon 地块 → 不在当前导出里。
+- relation 建筑 / MultiPolygon 地块 → 旧版导出不收录(整栋楼 / 整块地消失);新版每 outer 一条 Prism、MultiPolygon 逐面拆块。
 
 ## 文件
 
@@ -138,5 +138,5 @@ scripts/anyplace_report.py   摘要 + PIPELINE 图元对照表
 scripts/anyplace_inspect.py  交互式 CLI
 assets/sample-site.archijson 合成样例(RAW+CENTERED、三种高度规则、带洞地块…)
 assets/reference-nanjing.*   真实导出(回归对账;数据 © OpenStreetMap 贡献者,ODbL)
-tests/                       53 个用例
+tests/                       61 个用例
 ```

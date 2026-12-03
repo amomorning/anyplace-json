@@ -41,6 +41,6 @@ ANYPlace 前端可逐栋定义建筑高度,导出的数据通常已改好;读入
 
 - `scripts/` —— anyplace_io(读入 + 配对 + 回写)/ anyplace_graph(半边结构)/ report + inspect(摘要与交互 CLI)
 - `references/` —— protocol(数据协议)/ algorithms(公式)/ recipes(生成设计配方)
-- `tests/` —— 59 个用例
+- `tests/` —— 61 个用例
 
 依赖仅 shapely;数据 © OpenStreetMap 贡献者,ODbL 1.0。
